@@ -4,7 +4,7 @@ name = "moonrockz/extism-site"
 
 private = true
 
-version = "0.3.0"
+version = "0.3.1"
 
 import {
   "moonrockz/telescope@0.7.0",

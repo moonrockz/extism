@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.3.1
+
+A fix release. On Linux, a deadline now stops a call also in a program with a large block of static
+thread-local storage. The vendored WAMR moves from `WAMR-2.4.5` to `WAMR-2.4.6`. The public API does
+not change. `moonrockz/extism` 0.3.1 requires MoonBit 0.10.20 or newer (`moonc v0.10.20+65efd5b93`,
+`moon 0.1.20261104`), as 0.3.0 does. To upgrade, import `moonrockz/extism@0.3.1`.
+
+### Changed
+
+- The vendored WAMR is `WAMR-2.4.6` (commit `0fa421193212b3fb45c7f59ec53662cc2851fcc7`), not
+  `WAMR-2.4.5`. The local patches stay. `pkgs/extism/engine/wamr/UPSTREAM.md` lists them.
+
 ### Fixed
 
 - `moonrockz/extism/engine`: on Linux, the deadline watchdog thread now starts in a program with a

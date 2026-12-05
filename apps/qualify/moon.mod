@@ -4,10 +4,10 @@ name = "moonrockz/extism-qualify"
 
 private = true
 
-version = "0.3.0"
+version = "0.3.1"
 
 import {
-  "moonrockz/extism@0.3.0",
+  "moonrockz/extism@0.3.1",
 }
 
 description = "The EXT-2 engine qualification gate of moonrockz/extism; excluded from publication"
