@@ -12,6 +12,9 @@ bytes. It is not published.
   The test checks the SHA-256 of each fixture. The ABI tests compare the embedded kernel exports with
   the upstream kernel and check the host function signatures against the
   [v1.41.0 host registrations](https://github.com/extism/extism/blob/v1.41.0/runtime/src/plugin.rs).
+- `large_tls/`: a native C stub with 512 KiB of thread-local storage. The test checks that the deadline
+  watchdog thread starts and stops a loop in that program. On Linux, glibc counts the static
+  thread-local storage against the stack size of a new thread.
 - `python/`: the Morphir Python extension `0.4.1` and `0.4.2` answer `morphir_extension_info` and a
   `describe` request through `handle`. `mise run test:python` fetches the pinned modules first.
 - `moonbit_guest/`: the portable Morphir MEP extension of finos/morphir-moonbit (`model.wasm`, which uses

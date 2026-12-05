@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+
+- `moonrockz/extism/engine`: on Linux, the deadline watchdog thread now starts in a program with a
+  large block of static thread-local storage, for example a debug program that Zig compiles with its
+  undefined behavior sanitizer (256 KiB). The thread had a fixed stack of 256 KiB, and glibc counts
+  the static thread-local storage against that size, so the thread did not start: `bounds()` gave
+  `interruption: NotEnforced`, and a deadline did not stop a call. On Linux and macOS the watchdog
+  thread now has the default attributes of the C library. Windows does not change.
+
 ## 0.3.0
 
 A release with a larger instruction budget. On native, a budget can now be from 1 to
