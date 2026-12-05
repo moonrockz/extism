@@ -4,7 +4,8 @@
 
 #include <stdint.h>
 
-static _Thread_local uint8_t block[512 * 1024];
+/* volatile: an optimizing compiler must keep the block and its accesses. */
+static _Thread_local volatile uint8_t block[512 * 1024];
 
 int32_t
 extism_test_touch_tls(int32_t index)
