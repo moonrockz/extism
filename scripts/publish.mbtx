@@ -1,10 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -132,10 +131,11 @@ async fn output_in(
   cmd : String,
   args : Array[String],
 ) -> (Int32, String) {
-  let (code, out, err) = @process.collect_output(cmd, args, cwd=dir) catch {
+  let child = @process.run(cmd, args, cwd=dir, stdout=Collect, stderr=Collect) catch {
     _ => return (1, "cannot start \{cmd}")
   }
-  (code, out.text() + err.text())
+  let code = child.exit_code
+  (code, child.stdout_text() + child.stderr_text())
 }
 
 ///|
@@ -159,14 +159,14 @@ async fn with_retry(
 ///|
 fn fail_with(message : String) -> Unit {
   eprintln("❌ \{message}")
-  @sys.exit(1)
+  @env.exit(1)
 }
 
 ///|
 async fn check_policy() -> Unit {
   let manifests = []
-  for path in members(@fs.read_file("moon.work").text()) {
-    manifests.push((path, @fs.read_file("\{path}/moon.mod").text()))
+  for path in members(@fs.read_text("moon.work")) {
+    manifests.push((path, @fs.read_text("\{path}/moon.mod")))
   }
   let problems = policy_problems(manifests)
   if !problems.is_empty() {
@@ -179,7 +179,7 @@ async fn main {
   let args = @env.args()[1:]
   guard args is [] || args is ["--check"] || args is ["--list"] else {
     eprintln("Usage: publish.mbtx [--check | --list]")
-    @sys.exit(2)
+    @env.exit(2)
     return
   }
   check_policy()

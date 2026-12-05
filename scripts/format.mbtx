@@ -1,10 +1,8 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/stdio",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -30,14 +28,9 @@ async fn main {
     calls.push(["fmt", ..scripts])
   }
   for args in calls {
-    let code = @process.run(
-      "moon",
-      args,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+    let code = @process.run("moon", args, stdout=Stdout, stderr=Stderr).exit_code
     if code != 0 {
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
   }
   println("✅ Formatting complete")

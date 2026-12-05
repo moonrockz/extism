@@ -1,10 +1,7 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
 }
 ----
@@ -77,19 +74,19 @@ async fn main {
   for file in files {
     guard file.has_suffix(".mbtx") else { continue }
     let path = "\{scripts_dir}/\{file}"
-    guard declares_tests(@fs.read_file(path).text()) else { continue }
+    guard declares_tests(@fs.read_text(path)) else { continue }
     println("🧪 Testing \{path}")
     let code = @process.run(
-      "moon",
-      ["test", "--deny-warn", "--target", "wasm", path],
-      extra_env=without_git_variables(@env.get_env_vars()),
-      inherit_env=false,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+        "moon",
+        ["test", "--deny-warn", "--target", "wasm", path],
+        extra_env=without_git_variables(@env.get_env_vars()),
+        inherit_env=false,
+        stdout=Stdout,
+        stderr=Stderr,
+      ).exit_code
     if code != 0 {
       eprintln("❌ The tests of \{path} failed.")
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
     tested += 1
   }

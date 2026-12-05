@@ -1,12 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/crypto",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -134,34 +131,34 @@ suberror KernelError {
 async fn build_kernel() -> Bytes {
   let prefix = @fs.realpath(".") + "/" + build_prefix
   let code = @process.run(
-    "zig",
-    ["build", "--prefix", prefix],
-    cwd="kernel",
-    stdout=@stdio.stderr,
-    stderr=@stdio.stderr,
-  )
+      "zig",
+      ["build", "--prefix", prefix],
+      cwd="kernel",
+      stdout=Stderr,
+      stderr=Stderr,
+    ).exit_code
   guard code == 0 else {
     raise KernelError("zig build failed in kernel/ with status \{code}")
   }
-  @fs.read_file("\{prefix}/bin/kernel.wasm").binary()
+  @fs.read_binary("\{prefix}/bin/kernel.wasm")
 }
 
 ///|
 async fn main {
   guard Operation::parse(@env.args()[1:]) is Some(operation) else {
     eprintln("Usage: kernel.mbtx [build|check|test]")
-    @sys.exit(2)
+    @env.exit(2)
     return
   }
   try {
     if operation is Test {
       let code = @process.run(
-        "zig",
-        ["build", "test", "--summary", "all"],
-        cwd="kernel",
-        stdout=@stdio.stdout,
-        stderr=@stdio.stderr,
-      )
+          "zig",
+          ["build", "test", "--summary", "all"],
+          cwd="kernel",
+          stdout=Stdout,
+          stderr=Stderr,
+        ).exit_code
       guard code == 0 else {
         raise KernelError("zig build test failed with status \{code}")
       }
@@ -175,13 +172,13 @@ async fn main {
     )
     match operation {
       Build => {
-        @fs.write_file(embedded_file, source)
+        @fs.write_text(embedded_file, source)
         println("✅ Wrote \{embedded_file} (\{bytes.length()} bytes)")
       }
       Test => ()
       Check => {
         let embedded = if @fs.exists(embedded_file) {
-          @fs.read_file(embedded_file).text()
+          @fs.read_text(embedded_file)
         } else {
           ""
         }
@@ -196,11 +193,11 @@ async fn main {
   } catch {
     KernelError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

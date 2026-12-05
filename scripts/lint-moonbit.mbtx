@@ -1,11 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -33,7 +31,7 @@ import {
 
 ///|
 async fn moon(args : Array[String]) -> Int32 {
-  @process.run("moon", args, stdout=@stdio.stdout, stderr=@stdio.stderr)
+  @process.run("moon", args, stdout=Stdout, stderr=Stderr).exit_code
 }
 
 ///|
@@ -48,20 +46,23 @@ let moonbit_inputs : Array[String] = [
 /// output under `_build/` and `.mooncakes/` is left out, because CI makes it again from pinned
 /// versions.
 async fn ignored_inputs() -> Array[String] {
-  let (code, out, err) = @process.collect_output(
+  let child = @process.run(
     "git",
     [
       "ls-files", "--others", "--ignored", "--exclude-standard", "--", ..moonbit_inputs,
     ],
+    stdout=Collect,
+    stderr=Collect,
   )
+  let code = child.exit_code
   if code != 0 {
-    println(err.text())
+    println(child.stderr_text())
     println("❌ git could not list the ignored files.")
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
     return []
   }
   let paths = []
-  for line in out.text().split("\n") {
+  for line in child.stdout_text().split("\n") {
     let path = line.trim(chars=" \t\r").to_owned()
     let output = path
       .split("/")
@@ -89,13 +90,14 @@ async fn changed_files(pathspecs : Array[String]) -> Array[String] {
       ["diff", "--name-only", "--", ..pathspecs],
       ["ls-files", "--others", "--exclude-standard", "--", ..pathspecs],
     ] {
-    let (code, out, err) = @process.collect_output("git", args)
+    let child = @process.run("git", args, stdout=Collect, stderr=Collect)
+    let code = child.exit_code
     guard code == 0 else {
-      println(err.text())
+      println(child.stderr_text())
       println("❌ git could not list the changed files.")
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
-    for line in out.text().split("\n") {
+    for line in child.stdout_text().split("\n") {
       let path = line.trim(chars=" \t\r")
       if !path.is_empty() {
         paths.push(path.to_owned())
@@ -120,7 +122,7 @@ async fn main {
       println(
         "❌ These MoonBit files are untracked, ignored, or have changes that are not staged, so lint cannot check what the commit holds. Stage them, or set them aside, and commit again.",
       )
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
   println("🔍 Checking MoonBit formatting...")
@@ -139,20 +141,20 @@ async fn main {
     let fmt = moon(args)
     if fmt != 0 {
       println("❌ Formatting issues found. Run 'mise run format' to fix.")
-      @sys.exit(if fmt > 0 { fmt } else { 1 })
+      @env.exit(if fmt > 0 { fmt } else { 1 })
     }
   }
   println("🔍 Checking MoonBit code...")
   let check = moon(["check", "--deny-warn", "--target", "all"])
   if check != 0 {
     println("❌ moon check reported problems.")
-    @sys.exit(if check > 0 { check } else { 1 })
+    @env.exit(if check > 0 { check } else { 1 })
   }
   println("🔍 Generating canonical interfaces...")
   let info = moon(["info"])
   if info != 0 {
     println("❌ moon info reported problems.")
-    @sys.exit(if info > 0 { info } else { 1 })
+    @env.exit(if info > 0 { info } else { 1 })
   }
   println("🔍 Checking generated interfaces...")
   let stale = changed_interfaces()
@@ -163,7 +165,7 @@ async fn main {
     println(
       "❌ These pkg.generated.mbti files are new or changed. Review, stage and commit them.",
     )
-    @sys.exit(1)
+    @env.exit(1)
   }
   println("✅ MoonBit lint complete")
 }
@@ -172,20 +174,27 @@ async fn main {
 async test "moon check covers a package outside the preferred target" {
   let script = @fs.realpath("lint-moonbit.mbtx")
   let dir = @fs.tmpdir(prefix="extism-lint")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   @fs.mkdir("\{dir}/scripts")
   @fs.mkdir("\{dir}/js_only")
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/moon.mod",
     "name = \"fixture/root\"\n\nprivate = true\n\nversion = \"0.0.1\"\n\npreferred_target = \"native\"\n",
   )
-  @fs.write_file("\{dir}/js_only/moon.pkg", "supported_targets = \"js\"\n")
-  @fs.write_file(
+  @fs.write_text("\{dir}/js_only/moon.pkg", "supported_targets = \"js\"\n")
+  @fs.write_text(
     "\{dir}/js_only/unused.mbt",
     "///|\nfn unused() -> Unit {\n  ()\n}\n",
   )
-  let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
-  let output = out.text() + err.text()
+  let child = @process.run(
+    "moonx",
+    [script],
+    cwd=dir,
+    stdout=Collect,
+    stderr=Collect,
+  )
+  let code = child.exit_code
+  let output = child.stdout_text() + child.stderr_text()
   assert_true(code != 0, msg=output)
   assert_true(output.contains("Unused function 'unused'"), msg=output)
 }
@@ -194,20 +203,27 @@ async test "moon check covers a package outside the preferred target" {
 async test "lint fails when a package file is not formatted" {
   let script = @fs.realpath("lint-moonbit.mbtx")
   let dir = @fs.tmpdir(prefix="extism-lint")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   @fs.mkdir("\{dir}/scripts")
   @fs.mkdir("\{dir}/lib")
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/moon.mod",
     "name = \"fixture/root\"\n\nprivate = true\n\nversion = \"0.0.1\"\n",
   )
-  @fs.write_file("\{dir}/lib/moon.pkg", "\n")
-  @fs.write_file(
+  @fs.write_text("\{dir}/lib/moon.pkg", "\n")
+  @fs.write_text(
     "\{dir}/lib/lib.mbt",
     "///|\npub fn answer() -> Int32 { 42 }\n",
   )
-  let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
-  let output = out.text() + err.text()
+  let child = @process.run(
+    "moonx",
+    [script],
+    cwd=dir,
+    stdout=Collect,
+    stderr=Collect,
+  )
+  let code = child.exit_code
+  let output = child.stdout_text() + child.stderr_text()
   assert_true(code != 0, msg=output)
   assert_true(output.contains("Formatting issues found"), msg=output)
 }
@@ -216,33 +232,43 @@ async test "lint fails when a package file is not formatted" {
 async test "lint fails when a checked-in interface file is missing or stale" {
   let script = @fs.realpath("lint-moonbit.mbtx")
   let dir = @fs.tmpdir(prefix="extism-lint")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   async fn git(args : Array[String]) -> Unit {
-    let (code, out, err) = @process.collect_output(
+    let child = @process.run(
       "git",
       ["-c", "user.name=lint", "-c", "user.email=lint@example.test", ..args],
       cwd=dir,
+      stdout=Collect,
+      stderr=Collect,
     )
-    assert_eq(code, 0, msg=out.text() + err.text())
+    let code = child.exit_code
+    assert_eq(code, 0, msg=child.stdout_text() + child.stderr_text())
   }
 
   async fn lint() -> (Int32, String) {
-    let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
-    (code, out.text() + err.text())
+    let child = @process.run(
+      "moonx",
+      [script],
+      cwd=dir,
+      stdout=Collect,
+      stderr=Collect,
+    )
+    let code = child.exit_code
+    (code, child.stdout_text() + child.stderr_text())
   }
 
   @fs.mkdir("\{dir}/scripts")
   @fs.mkdir("\{dir}/lib")
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/moon.mod",
     "name = \"fixture/root\"\n\nprivate = true\n\nversion = \"0.0.1\"\n",
   )
-  @fs.write_file("\{dir}/lib/moon.pkg", "\n")
-  @fs.write_file(
+  @fs.write_text("\{dir}/lib/moon.pkg", "\n")
+  @fs.write_text(
     "\{dir}/lib/lib.mbt",
     "///|\npub fn answer() -> Int32 {\n  42\n}\n",
   )
-  @fs.write_file("\{dir}/.gitignore", "_build/\n.mooncakes/\n")
+  @fs.write_text("\{dir}/.gitignore", "_build/\n.mooncakes/\n")
   git(["init", "-q"])
   git(["add", ".gitignore", "moon.mod", "lib/moon.pkg", "lib/lib.mbt"])
   git(["commit", "-q", "-m", "fixture"])
@@ -260,7 +286,7 @@ async test "lint fails when a checked-in interface file is missing or stale" {
   assert_eq(code, 0, msg=output)
   git(["commit", "-q", "-m", "interface"])
   // An API change without its interface fails.
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/lib/lib.mbt",
     "///|\npub fn answer() -> Int32 {\n  42\n}\n\n///|\npub fn other() -> Int32 {\n  7\n}\n",
   )
@@ -278,37 +304,43 @@ async test "lint fails when a checked-in interface file is missing or stale" {
 async test "staged mode fails when a MoonBit input differs from the index" {
   let script = @fs.realpath("lint-moonbit.mbtx")
   let dir = @fs.tmpdir(prefix="extism-lint")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   async fn git(args : Array[String]) -> Unit {
-    let (code, out, err) = @process.collect_output(
+    let child = @process.run(
       "git",
       ["-c", "user.name=lint", "-c", "user.email=lint@example.test", ..args],
       cwd=dir,
+      stdout=Collect,
+      stderr=Collect,
     )
-    assert_eq(code, 0, msg=out.text() + err.text())
+    let code = child.exit_code
+    assert_eq(code, 0, msg=child.stdout_text() + child.stderr_text())
   }
 
   async fn lint(args : Array[String]) -> (Int32, String) {
-    let (code, out, err) = @process.collect_output(
+    let child = @process.run(
       "moonx",
       [script, ..args],
       cwd=dir,
+      stdout=Collect,
+      stderr=Collect,
     )
-    (code, out.text() + err.text())
+    let code = child.exit_code
+    (code, child.stdout_text() + child.stderr_text())
   }
 
   @fs.mkdir("\{dir}/scripts")
   @fs.mkdir("\{dir}/lib")
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/moon.mod",
     "name = \"fixture/root\"\n\nprivate = true\n\nversion = \"0.0.1\"\n",
   )
-  @fs.write_file("\{dir}/lib/moon.pkg", "\n")
-  @fs.write_file(
+  @fs.write_text("\{dir}/lib/moon.pkg", "\n")
+  @fs.write_text(
     "\{dir}/lib/lib.mbt",
     "///|\npub fn answer() -> Int32 {\n  42\n}\n",
   )
-  @fs.write_file("\{dir}/.gitignore", "_build/\n.mooncakes/\n")
+  @fs.write_text("\{dir}/.gitignore", "_build/\n.mooncakes/\n")
   git(["init", "-q"])
   git(["add", "."])
   git(["commit", "-q", "-m", "fixture"])
@@ -317,12 +349,12 @@ async test "staged mode fails when a MoonBit input differs from the index" {
   git(["add", "lib/pkg.generated.mbti"])
   git(["commit", "-q", "-m", "interface"])
   // Staged: one hunk. Unstaged: another hunk in the same file.
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/lib/lib.mbt",
     "///|\npub fn answer() -> Int32 {\n  43\n}\n",
   )
   git(["add", "lib/lib.mbt"])
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/lib/lib.mbt",
     "///|\npub fn answer() -> Int32 {\n  43\n}\n\n///|\npub fn other() -> Int32 {\n  7\n}\n",
   )
@@ -339,7 +371,7 @@ async test "staged mode fails when a MoonBit input differs from the index" {
   let (code, output) = lint(["--staged"])
   assert_eq(code, 0, msg=output)
   // An untracked MoonBit file would be compiled but not committed.
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/lib/extra.mbt",
     "///|\nfn extra() -> Int32 {\n  1\n}\n",
   )
@@ -348,18 +380,18 @@ async test "staged mode fails when a MoonBit input differs from the index" {
   assert_true(output.contains("lib/extra.mbt"), msg=output)
   @fs.remove("\{dir}/lib/extra.mbt")
   // An ignored MoonBit file is still compiled, so it blocks too.
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/lib/helper.mbt",
     "///|\npub fn helper() -> Int32 {\n  1\n}\n",
   )
-  @fs.write_file("\{dir}/.git/info/exclude", "lib/helper.mbt\n")
+  @fs.write_text("\{dir}/.git/info/exclude", "lib/helper.mbt\n")
   let (code, output) = lint(["--staged"])
   assert_true(code != 0, msg=output)
   assert_true(output.contains("lib/helper.mbt"), msg=output)
   assert_true(output.contains("not staged"), msg=output)
   @fs.remove("\{dir}/lib/helper.mbt")
   // An unstaged change outside the MoonBit inputs does not block.
-  @fs.write_file("\{dir}/notes.txt", "draft\n")
+  @fs.write_text("\{dir}/notes.txt", "draft\n")
   let (code, output) = lint(["--staged"])
   assert_eq(code, 0, msg=output)
 }

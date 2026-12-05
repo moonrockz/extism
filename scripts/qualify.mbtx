@@ -1,12 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/crypto",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -61,7 +58,7 @@ suberror QualifyError {
 
 ///|
 async fn digest(path : String) -> String {
-  @crypto.bytes_to_hex_string(@crypto.sha256(@fs.read_file(path).binary()))
+  @crypto.bytes_to_hex_string(@crypto.sha256(@fs.read_binary(path)))
 }
 
 ///|
@@ -75,11 +72,11 @@ async fn fetch() -> String {
   }
   if !@fs.exists(path) || digest(path) != plugin_sha256 {
     let code = @process.run(
-      "curl",
-      ["-fsSL", "-o", path, plugin_url],
-      stdout=@stdio.stderr,
-      stderr=@stdio.stderr,
-    )
+        "curl",
+        ["-fsSL", "-o", path, plugin_url],
+        stdout=Stderr,
+        stderr=Stderr,
+      ).exit_code
     guard code == 0 else {
       raise QualifyError("curl could not fetch \{plugin_url}")
     }
@@ -94,11 +91,15 @@ async fn fetch() -> String {
 
 ///|
 async fn platform() -> String {
-  let (code, out, _) = @process.collect_output("node", [
-    "-p", "process.platform + '-' + process.arch",
-  ])
+  let child = @process.run(
+    "node",
+    ["-p", "process.platform + '-' + process.arch"],
+    stdout=Collect,
+    stderr=Discard,
+  )
+  let code = child.exit_code
   if code == 0 {
-    out.text().trim().to_owned()
+    child.stdout_text().trim().to_owned()
   } else {
     "unknown"
   }
@@ -110,7 +111,7 @@ async fn main {
   try {
     let plugin = fetch()
     let commit = upstream_commit(
-      @fs.read_file("pkgs/extism/engine/wamr/UPSTREAM.md").text(),
+      @fs.read_text("pkgs/extism/engine/wamr/UPSTREAM.md"),
     ).unwrap_or("unknown")
     let args = [
       "run",
@@ -133,23 +134,18 @@ async fn main {
     if json {
       args.push("--json")
     }
-    let code = @process.run(
-      "moon",
-      args,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+    let code = @process.run("moon", args, stdout=Stdout, stderr=Stderr).exit_code
     guard code == 0 else {
       raise QualifyError("the gate failed with status \{code}")
     }
   } catch {
     QualifyError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

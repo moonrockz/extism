@@ -1,12 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/crypto",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -32,17 +29,19 @@ async fn check(path : String) -> Unit {
   guard @fs.exists(path) else { raise CheckError("\{path} does not exist") }
   let module_ = @fs.realpath(path)
   let sha = @crypto.bytes_to_hex_string(
-    @crypto.sha256(@fs.read_file(module_).binary()),
+    @crypto.sha256(@fs.read_binary(module_)),
   )
   println("model.wasm SHA-256: \{sha}")
   for target in ["native", "js"] {
     let code = @process.run(
-      "moon",
-      ["test", "--target", target, "-p", "moonrockz/extism-tests/moonbit_guest"],
-      extra_env={ "EXTISM_MOONBIT_GUEST": module_ },
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+        "moon",
+        [
+          "test", "--target", target, "-p", "moonrockz/extism-tests/moonbit_guest",
+        ],
+        extra_env={ "EXTISM_MOONBIT_GUEST": module_ },
+        stdout=Stdout,
+        stderr=Stderr,
+      ).exit_code
     guard code == 0 else {
       raise CheckError("the MoonBit guest check failed on \{target}")
     }
@@ -54,17 +53,17 @@ async fn check(path : String) -> Unit {
 async fn main {
   guard @env.args()[1:] is [path] else {
     eprintln("Usage: moonbit-guest.mbtx <model.wasm>")
-    @sys.exit(2)
+    @env.exit(2)
     return
   }
   check(path) catch {
     CheckError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

@@ -1,8 +1,8 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -105,12 +105,12 @@ async fn validate(root : String) -> Array[String] {
   guard @fs.exists("\{root}/moon.work") else {
     return ["moon.work: workspace manifest is missing"]
   }
-  let listed = members(@fs.read_file("\{root}/moon.work").text())
+  let listed = members(@fs.read_text("\{root}/moon.work"))
   if listed.is_empty() {
     problems.push("moon.work: lists no members")
   }
   let root_version = if @fs.exists("\{root}/moon.mod") {
-    field(@fs.read_file("\{root}/moon.mod").text(), "version")
+    field(@fs.read_text("\{root}/moon.mod"), "version")
   } else {
     None
   }
@@ -126,7 +126,7 @@ async fn validate(root : String) -> Array[String] {
     if path != "." && !has_package(dir) {
       problems.push("\{path}: member of moon.work has no moon.pkg")
     }
-    let manifest = @fs.read_file("\{dir}/moon.mod").text()
+    let manifest = @fs.read_text("\{dir}/moon.mod")
     let version = field(manifest, "version")
     if root_version is Some(expected) && version != Some(expected) {
       let actual = version.unwrap_or("(none)")
@@ -180,7 +180,7 @@ async fn main {
     println("❌ \{problem}")
   }
   if !problems.is_empty() {
-    @sys.exit(1)
+    @env.exit(1)
   }
   println("✅ Workspace structure and versions are valid")
 }
@@ -198,7 +198,7 @@ async fn fixture(files : Array[(String, String)]) -> String {
     if !@fs.exists(parent) {
       @fs.mkdir(parent, recursive=true)
     }
-    @fs.write_file("\{dir}/\{path}", content)
+    @fs.write_text("\{dir}/\{path}", content)
   }
   dir
 }
@@ -223,7 +223,7 @@ async fn problems_with(changes : Array[(String, String)]) -> Array[String] {
     !changes.iter().any(change => change.0 == file.0)
   })
   let dir = fixture(files + changes.filter(change => change.1 != "<removed>"))
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   validate(dir)
 }
 

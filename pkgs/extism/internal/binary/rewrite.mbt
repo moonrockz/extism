@@ -40,7 +40,7 @@ fn write_vec_header(out : @buffer.Buffer, count : Int32) -> Unit {
 fn write_section(out : @buffer.Buffer, id : Int32, payload : Bytes) -> Unit {
   out.write_byte(id.to_byte())
   write_unsigned(out, payload.length().to_int64())
-  out.write_bytes(payload)
+  out.write_bytesview(payload)
 }
 
 ///|
@@ -77,12 +77,12 @@ fn append_entries(
       let reader = Reader::new(module_.bytes, section.start, section.end)
       let count = reader.count()
       write_vec_header(out, count + extra.length())
-      out.write_bytes(module_.bytes[reader.at:section.end].to_owned())
+      out.write_bytesview(module_.bytes[reader.at:section.end])
     }
     None => write_vec_header(out, extra.length())
   }
   for entry in extra {
-    out.write_bytes(entry)
+    out.write_bytesview(entry)
   }
   out.to_bytes()
 }
@@ -100,7 +100,7 @@ fn export_entry(name : String, kind : Byte, index : Int32) -> Bytes {
   encoded(out => {
     let bytes = @utf8.encode(name)
     write_unsigned(out, bytes.length().to_int64())
-    out.write_bytes(bytes)
+    out.write_bytesview(bytes)
     out.write_byte(kind)
     write_unsigned(out, index.to_int64())
   })
@@ -115,7 +115,7 @@ fn Module::write_sections(
   removed~ : Array[Int32] = [],
 ) -> Bytes {
   let out = @buffer.Buffer()
-  out.write_bytes(self.bytes[0:8].to_owned())
+  out.write_bytesview(self.bytes[0:8])
   let written : Map[Int32, Bool] = Map([])
   let emit_missing_before = (rank : Int32) => {
     let ids = replaced.keys().collect()
@@ -225,12 +225,12 @@ pub fn Module::for_js(
     // The code section: each `memory.grow 0` becomes a call of the appended function.
     let hook = encoded(out => {
       // One local i32 for the result of the grow.
-      out.write_bytes(b"\x01\x01\x7f")
-      out.write_bytes(
+      out.write_bytesview(b"\x01\x01\x7f")
+      out.write_bytesview(
         b"\x20\x00\x40\x00\x22\x01\x41\x7f\x46\x04\x40\x41\x01\x24",
       )
       write_unsigned(out, global_index.to_int64())
-      out.write_bytes(b"\x0b\x20\x01\x0b")
+      out.write_bytesview(b"\x0b\x20\x01\x0b")
     })
     let call = encoded(out => {
       out.write_byte(b'\x10')
@@ -243,19 +243,19 @@ pub fn Module::for_js(
       let out = @buffer.Buffer()
       let mut copied = body.start
       while next < grows.length() && grows[next] < body.end {
-        out.write_bytes(self.bytes[copied:grows[next]].to_owned())
-        out.write_bytes(call)
+        out.write_bytesview(self.bytes[copied:grows[next]])
+        out.write_bytesview(call)
         // `memory.grow 0` is the opcode and one byte for the memory index.
         copied = grows[next] + 2
         next += 1
       }
-      out.write_bytes(self.bytes[copied:body.end].to_owned())
+      out.write_bytesview(self.bytes[copied:body.end])
       let bytes = out.to_bytes()
       write_unsigned(code, bytes.length().to_int64())
-      code.write_bytes(bytes)
+      code.write_bytesview(bytes)
     }
     write_unsigned(code, hook.length().to_int64())
-    code.write_bytes(hook)
+    code.write_bytesview(hook)
     replaced[10] = code.to_bytes()
   }
   self.write_sections(replaced)

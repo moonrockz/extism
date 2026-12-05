@@ -34,13 +34,13 @@ parses them. The design is `design.html`, a copy of `docs/templates/agent-docume
 
 ## Toolchain and tasks
 
-- Pin tools in `.config/mise/config.toml`. MoonBit and Zig use the pins of finos/morphir-moonbit, so
-  the consumer builds the native engine with the same Zig. Run `mise trust` and `mise install`.
+- Pin tools in `.config/mise/config.toml`. When updating MoonBit or Zig, verify the library also
+  builds with the toolchain pinned by finos/morphir-moonbit. Run `mise trust` and `mise install`.
 - Write automation in `scripts/*.mbtx`, run with `moonx`, and expose it as mise tasks through
   `scripts/toolchain.mbtx`. Pin each import. Do not add shell, PowerShell, Python or JavaScript task
   scripts, and do not move task logic into workflow shell blocks.
-- Use `moonbitlang/async` for process, file and stdio work in scripts and drivers, and
-  `moonbitlang/x/sys` for `exit`.
+- Use `moonbitlang/core/async` for process, file and stdio work in scripts and drivers, and
+  `moonbitlang/core/env` for `exit`.
 - Put libraries under `pkgs/` and executables under `apps/`. Register each module in `moon.work`.
   `mise run validate` checks the members, the versions and the `private` flags.
 - The root `moon.mod` is the version source of truth. Every member has the same version.

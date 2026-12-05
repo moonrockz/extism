@@ -1,9 +1,7 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -22,15 +20,10 @@ async fn main {
       ("GitHub Actions workflows", "actionlint", []),
     ] {
     println("🔍 Linting \{title}...")
-    let code = @process.run(
-      command,
-      args,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+    let code = @process.run(command, args, stdout=Stdout, stderr=Stderr).exit_code
     if code != 0 {
       println("❌ \{command} reported problems.")
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
   }
   println("✅ YAML lint complete")

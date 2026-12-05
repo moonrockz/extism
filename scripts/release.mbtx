@@ -1,10 +1,8 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -194,15 +192,16 @@ fn module_version(manifest : String) -> String? {
 ///|
 fn fail_with(message : String) -> Unit {
   eprintln("❌ \{message}")
-  @sys.exit(1)
+  @env.exit(1)
 }
 
 ///|
 async fn output_of(cmd : String, args : Array[String]) -> (Int32, String) {
-  let (code, out, err) = @process.collect_output(cmd, args) catch {
+  let child = @process.run(cmd, args, stdout=Collect, stderr=Collect) catch {
     _ => return (1, "cannot start \{cmd}")
   }
-  (code, out.text() + err.text())
+  let code = child.exit_code
+  (code, child.stdout_text() + child.stderr_text())
 }
 
 ///|
@@ -224,7 +223,7 @@ async fn require_absent_tag(tag : String) -> Unit {
 
 ///|
 async fn read_version() -> ReleaseVersion {
-  guard module_version(@fs.read_file("moon.mod").text()) is Some(text) else {
+  guard module_version(@fs.read_text("moon.mod")) is Some(text) else {
     fail_with("moon.mod has no version")
     panic()
   }
@@ -243,10 +242,7 @@ async fn run_plan() -> Unit {
   let pull_request = env("GITHUB_EVENT_NAME") == "pull_request"
   let run_ref = RunRef::parse(env("GITHUB_REF_TYPE"), env("GITHUB_REF_NAME"))
   let dry_run = env("DRY_RUN") == "true"
-  let has_section = changelog_section(
-      @fs.read_file("CHANGELOG.md").text(),
-      version,
-    )
+  let has_section = changelog_section(@fs.read_text("CHANGELOG.md"), version)
     is Some(_)
   let mut on_main = false
   let mut released = false
@@ -290,12 +286,8 @@ async fn run_plan() -> Unit {
       )
       let outputs = p.outputs()
       if @env.get_env_var("GITHUB_OUTPUT") is Some(path) && path != "" {
-        let previous = if @fs.exists(path) {
-          @fs.read_file(path).text()
-        } else {
-          ""
-        }
-        @fs.write_file(path, previous + outputs)
+        let previous = if @fs.exists(path) { @fs.read_text(path) } else { "" }
+        @fs.write_text(path, previous + outputs)
       } else {
         println(outputs.trim_end())
       }
@@ -349,7 +341,7 @@ fn parse_version_arg(input : String) -> ReleaseVersion {
   ReleaseVersion::parse(input) catch {
     InvalidInput(input~, rule~) => {
       eprintln("❌ version \{input} breaks the rule: \{rule.describe()}")
-      @sys.exit(2)
+      @env.exit(2)
       panic()
     }
   }
@@ -361,7 +353,7 @@ async fn main {
     ["plan"] => run_plan()
     ["notes", version] => {
       let version = parse_version_arg(version)
-      match changelog_section(@fs.read_file("CHANGELOG.md").text(), version) {
+      match changelog_section(@fs.read_text("CHANGELOG.md"), version) {
         Some(section) => println(section)
         None => fail_with("CHANGELOG.md has no section for \{version.text}")
       }
@@ -372,7 +364,7 @@ async fn main {
       eprintln(
         "Usage: moonx scripts/toolchain.mbtx scripts/release.mbtx plan | notes X.Y.Z | github X.Y.Z NOTES [ASSET...]",
       )
-      @sys.exit(2)
+      @env.exit(2)
     }
   }
 }

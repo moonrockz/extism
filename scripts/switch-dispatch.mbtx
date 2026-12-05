@@ -1,10 +1,8 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -59,8 +57,7 @@ async fn copy_tree(from : String, to : String) -> Unit {
     let source = "\{from}/\{entry}"
     match @fs.kind(source) {
       Directory => copy_tree(source, "\{to}/\{entry}")
-      Regular =>
-        @fs.write_file("\{to}/\{entry}", @fs.read_file(source).binary())
+      Regular => @fs.write_binary("\{to}/\{entry}", @fs.read_binary(source))
       _ => ()
     }
   }
@@ -70,21 +67,21 @@ async fn copy_tree(from : String, to : String) -> Unit {
 async fn main {
   try {
     let dir = @fs.tmpdir(prefix="extism-switch")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     copy_tree("pkgs/extism", "\{dir}/extism")
     let config_path = "\{dir}/extism/engine/wamr/extism_config.h"
-    guard switch_config(@fs.read_file(config_path).text()) is Some(config) else {
+    guard switch_config(@fs.read_text(config_path)) is Some(config) else {
       raise SwitchError("extism_config.h has no line \{setting.trim()}")
     }
-    @fs.write_file(config_path, config)
-    @fs.write_file("\{dir}/moon.work", "members = [\n  \"./extism\",\n]\n")
+    @fs.write_text(config_path, config)
+    @fs.write_text("\{dir}/moon.work", "members = [\n  \"./extism\",\n]\n")
     let code = @process.run(
-      "moon",
-      ["test", "--target", "native", "-p", "moonrockz/extism/engine"],
-      cwd=dir,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+        "moon",
+        ["test", "--target", "native", "-p", "moonrockz/extism/engine"],
+        cwd=dir,
+        stdout=Stdout,
+        stderr=Stderr,
+      ).exit_code
     guard code == 0 else {
       raise SwitchError("the engine tests fail with the switch dispatch")
     }
@@ -94,11 +91,11 @@ async fn main {
   } catch {
     SwitchError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }
