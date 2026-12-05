@@ -214,7 +214,7 @@ test "Denied HTTP request: the error names http_request with the method and the 
         function: "http_request",
         method_: Some("POST"),
         url: Some("https://example.com/api"),
-      }
+      },
     ),
   )
 }

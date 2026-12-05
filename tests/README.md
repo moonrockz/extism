@@ -9,7 +9,9 @@ bytes. It is not published.
   differential kernel test (KRN-2), and the count-vowels plugin of extism/wamr-sdk (commit
   `fb0a73532462feaf61d2bdcdf52ba82ed4d0ece2`, `wasm/count-vowels.wasm`, SHA-256
   `4958d0e8a21a3f2c17605744ba5fc7e830e64d4b880489899c2a9333c72849ad`, `LICENSE-wamr-sdk`, BSD-3-Clause).
-  The test checks the SHA-256 of each fixture.
+  The test checks the SHA-256 of each fixture. The ABI tests compare the embedded kernel exports with
+  the upstream kernel and check the host function signatures against the
+  [v1.41.0 host registrations](https://github.com/extism/extism/blob/v1.41.0/runtime/src/plugin.rs).
 - `python/`: the Morphir Python extension `0.4.1` and `0.4.2` answer `morphir_extension_info` and a
   `describe` request through `handle`. `mise run test:python` fetches the pinned modules first.
 - `moonbit_guest/`: the portable Morphir MEP extension of finos/morphir-moonbit (`model.wasm`, which uses

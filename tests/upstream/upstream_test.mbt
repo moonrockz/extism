@@ -1,4 +1,48 @@
 ///|
+test "Extism v1.41.0 kernel function and memory exports match" {
+  let engine = @engine.Engine::default()
+  let upstream = engine.compile(@upstream.upstream_kernel()).exports()
+  let embedded = engine.compile(@kernel.bytes()).exports()
+  // Extism's Rust build also exports globals used by its own host and linker.
+  let contract = upstream.filter(descriptor => {
+    match descriptor.kind {
+      Function(_) | Memory => true
+      _ => false
+    }
+  })
+  embedded.sort_by_key(descriptor => descriptor.name)
+  contract.sort_by_key(descriptor => descriptor.name)
+  assert_eq(embedded, contract)
+}
+
+///|
+test "Extism v1.41.0 host function signatures match" {
+  // From the add_funcs! invocation in runtime/src/plugin.rs at the pinned release.
+  let expected = [
+    ("config_get", @engine.Signature::new([I64], [I64])),
+    ("var_get", @engine.Signature::new([I64], [I64])),
+    ("var_set", @engine.Signature::new([I64, I64], [])),
+    ("http_request", @engine.Signature::new([I64, I64], [I64])),
+    ("http_status_code", @engine.Signature::new([], [I32])),
+    ("http_headers", @engine.Signature::new([], [I64])),
+    ("log_warn", @engine.Signature::new([I64], [])),
+    ("log_info", @engine.Signature::new([I64], [])),
+    ("log_debug", @engine.Signature::new([I64], [])),
+    ("log_error", @engine.Signature::new([I64], [])),
+    ("log_trace", @engine.Signature::new([I64], [])),
+    ("get_log_level", @engine.Signature::new([], [I32])),
+  ]
+  assert_eq(@extism.ExtismFunction::all().length(), expected.length())
+  for entry in expected {
+    let (name, signature) = entry
+    guard @extism.ExtismFunction::from_name(name) is Some(function) else {
+      fail("missing Extism host function \{name}")
+    }
+    assert_eq(function.signature(), signature, msg=name)
+  }
+}
+
+///|
 test "Successful call: count_vowels of hello world gives a count of 3" {
   let manifest = @extism.Manifest::new(@upstream.count_vowels()).wasi(
     @wasi.Sandbox::new(),

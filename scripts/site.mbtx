@@ -1,10 +1,7 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -56,18 +53,18 @@ async fn main {
   let args = @env.args()[1:].to_owned()
   guard args is [name, .. options] && Step::parse(name) is Some(step) else {
     eprintln("Usage: site.mbtx build|check|serve [options]")
-    @sys.exit(2)
+    @env.exit(2)
     return
   }
   for command in step.commands(options.to_owned()) {
     let code = @process.run(
-      "moon",
-      driver_arguments(command),
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+        "moon",
+        driver_arguments(command),
+        stdout=Stdout,
+        stderr=Stderr,
+      ).exit_code
     if code != 0 {
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
   }
 }

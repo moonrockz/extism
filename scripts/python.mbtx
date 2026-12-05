@@ -1,12 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/crypto",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -48,7 +45,7 @@ suberror CheckError {
 
 ///|
 async fn digest(path : String) -> String {
-  @crypto.bytes_to_hex_string(@crypto.sha256(@fs.read_file(path).binary()))
+  @crypto.bytes_to_hex_string(@crypto.sha256(@fs.read_binary(path)))
 }
 
 ///|
@@ -70,11 +67,11 @@ async fn fetch(dir : String) -> Unit {
     let path = "\{dir}/morphir-python-binding-\{version}.wasm"
     if !@fs.exists(path) || digest(path) != sha {
       let code = @process.run(
-        "curl",
-        ["-fsSL", "-o", path, url(version)],
-        stdout=@stdio.stderr,
-        stderr=@stdio.stderr,
-      )
+          "curl",
+          ["-fsSL", "-o", path, url(version)],
+          stdout=Stderr,
+          stderr=Stderr,
+        ).exit_code
       guard code == 0 else {
         raise CheckError("curl could not fetch \{url(version)}")
       }
@@ -88,12 +85,12 @@ async fn fetch(dir : String) -> Unit {
 ///|
 async fn moon(args : Array[String], environment : Map[String, String]) -> Unit {
   let code = @process.run(
-    "moon",
-    args,
-    extra_env=environment,
-    stdout=@stdio.stdout,
-    stderr=@stdio.stderr,
-  )
+      "moon",
+      args,
+      extra_env=environment,
+      stdout=Stdout,
+      stderr=Stderr,
+    ).exit_code
   guard code == 0 else {
     raise CheckError("moon \{args.join(" ")} failed with status \{code}")
   }
@@ -118,18 +115,22 @@ async fn main {
       moon(["build", "--target", "js", "--release", "tests/browser"], {})
       let out = "_build/browser"
       ensure_dir(out)
-      let (code, found, _) = @process.collect_output("find", [
-        "_build/js/release/build", "-name", "browser.js",
-      ])
-      guard code == 0 && found.text().trim() != "" else {
+      let child = @process.run(
+        "find",
+        ["_build/js/release/build", "-name", "browser.js"],
+        stdout=Collect,
+        stderr=Discard,
+      )
+      let code = child.exit_code
+      guard code == 0 && child.stdout_text().trim() != "" else {
         raise CheckError("the js build of tests/browser is missing")
       }
-      let built = found.text().trim().split("\n").collect()[0].to_owned()
-      @fs.write_file("\{out}/extism-browser.js", @fs.read_file(built).binary())
+      let built = child.stdout_text().trim().split("\n").collect()[0].to_owned()
+      @fs.write_binary("\{out}/extism-browser.js", @fs.read_binary(built))
       for file in ["index.html", "check.js"] {
-        @fs.write_file(
+        @fs.write_binary(
           "\{out}/\{file}",
-          @fs.read_file("tests/browser/\{file}").binary(),
+          @fs.read_binary("tests/browser/\{file}"),
         )
       }
       println(
@@ -139,11 +140,11 @@ async fn main {
   } catch {
     CheckError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

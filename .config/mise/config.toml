@@ -6,12 +6,11 @@
 # Local overrides go in .config/mise/config.local.toml (gitignored); see config.local.toml.example.
 
 [tools]
-# Node.js runs the js target in `moon test --target js`, and OpenSpec. Same pin as finos/morphir-moonbit.
-node = "24.22.1"
+# Node.js runs the js target in `moon test --target js`, and OpenSpec.
+node = "26.14.0"
 
 # Zig compiles the Extism kernel to wasm32-freestanding and builds the WAMR engine from C source.
-# Same pin as finos/morphir-moonbit, which consumes this repository's package.
-zig = "0.17.0"
+zig = "0.17.1"
 
 # YAML linting, pinned so lint results do not change between machines
 yamllint = "1.38.0"
@@ -20,33 +19,34 @@ yamllint = "1.38.0"
 actionlint = "1.7.12"
 
 # Git hooks manager; the hooks are in lefthook.yml
-lefthook = "2.1.1"
+lefthook = "2.3.1"
 
 # Spec-driven change proposals under openspec/; needs Node.js 20.19 or later
-"npm:@fission-ai/openspec" = "1.14.3"
+"npm:@fission-ai/openspec" = "2.3.0"
 
-# MoonBit toolchain, pinned to the version of finos/morphir-moonbit. mise cannot resolve "latest"
-# for an http: tool, and a pinned version keeps CI and every machine on the same compiler. To move to
-# a newer release, change the version here and in each URL (with "+" written as "%2B"), taken from
+# mise cannot resolve "latest" for an http: tool. To update MoonBit, change the version below and
+# in each URL (with "+" written as "%2B"), taken from
 # https://cli.moonbitlang.com/binaries/<version>/.
 #
 # The binary archive omits the core library and moonx. CI (and a fresh machine) completes it with
 # `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | MOON_HOME=$(mise where http:moonbit) bash -s -- <version>`.
 
 [tools."http:moonbit"]
-version = "0.10.20+65efd5b93"
+version = "1.0.0-rc1+3c0520448"
 bin_path = "bin"
 
 [tools."http:moonbit".platforms]
-linux-x64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-linux-x86_64.tar.gz" }
-linux-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-linux-aarch64.tar.gz" }
-macos-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-darwin-aarch64.tar.gz" }
-windows-x64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-windows-x86_64.zip", format = "zip" }
+linux-x64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-linux-x86_64.tar.gz" }
+linux-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-linux-aarch64.tar.gz" }
+macos-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-darwin-aarch64.tar.gz" }
+windows-x64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-windows-x86_64.zip", format = "zip" }
 # No Windows arm64 build is published; Windows on Arm runs the x64 build under emulation.
-windows-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-windows-x86_64.zip", format = "zip" }
+windows-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-windows-x86_64.zip", format = "zip" }
 
 [settings]
 experimental = true
+# Task subprocesses use the pins even when the shell has global tools on PATH.
+activate_aggressive = true
 
 # Every task runs through toolchain.mbtx to keep nested moon/moonc/moonx calls on the mise pin,
 # even when the calling shell puts a global toolchain first on PATH. Pass arguments after `--`.

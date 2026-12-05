@@ -1,12 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -41,7 +39,7 @@ fn Operation::parse(args : ArrayView[String]) -> Operation? {
 
 ///|
 /// The OpenSpec version that `setup` requires, the pin in `.config/mise/config.toml`.
-let openspec_version : String = "1.14.3"
+let openspec_version : String = "2.3.0"
 
 ///|
 /// The agent tools whose OpenSpec skills `setup` generates.
@@ -72,12 +70,12 @@ async fn run(
   extra_env~ : Map[String, String] = {},
 ) -> Unit {
   let code = @process.run(
-    command,
-    args,
-    extra_env~,
-    stdout=@stdio.stdout,
-    stderr=@stdio.stderr,
-  )
+      command,
+      args,
+      extra_env~,
+      stdout=Stdout,
+      stderr=Stderr,
+    ).exit_code
   guard code == 0 else {
     fail("`\{command} \{args.join(" ")}` exited with \{code}")
   }
@@ -89,9 +87,9 @@ async fn setup_with(
   run_init : async (String, Map[String, String]) -> Unit,
 ) -> Unit {
   let home = @fs.tmpdir(prefix="extism-openspec")
-  defer @fs.rmdir(home, recursive=true)
+  defer @fs.remove(home, recursive=true)
   @fs.mkdir("\{home}/openspec")
-  @fs.write_file(
+  @fs.write_text(
     "\{home}/openspec/config.json",
     setup_preferences().stringify(),
   )
@@ -102,13 +100,13 @@ async fn setup_with(
 async fn main {
   guard Operation::parse(@env.args()[1:]) is Some(operation) else {
     eprintln("Usage: openspec.mbtx [validate|setup]")
-    @sys.exit(2)
+    @env.exit(2)
     return
   }
   try {
     match operation {
       Validate => {
-        guard selects_html_design(@fs.read_file("openspec/config.yaml").text()) else {
+        guard selects_html_design(@fs.read_text("openspec/config.yaml")) else {
           fail("openspec/config.yaml must select `schema: html-design`")
         }
         run("openspec", ["schema", "validate", "html-design"])
@@ -116,17 +114,22 @@ async fn main {
         println("✅ OpenSpec is valid")
       }
       Setup => {
-        let (code, version, _) = @process.collect_output("openspec", [
-          "--version",
-        ])
-        guard code == 0 && version.text().trim() == openspec_version else {
+        let child = @process.run(
+          "openspec",
+          ["--version"],
+          stdout=Collect,
+          stderr=Discard,
+        )
+        let code = child.exit_code
+        guard code == 0 && child.stdout_text().trim() == openspec_version else {
           fail("setup needs OpenSpec \{openspec_version}; run mise install")
         }
         setup_with(async fn(_, environment) {
           run(
             "openspec",
             [
-              "init", "--tools", agent_tools, "--profile", "core", "--no-animation",
+              "init", "--scope", "project", "--tools", agent_tools, "--profile",
+              "core", "--no-animation", "--no-copilot-cloud",
             ],
             extra_env=environment,
           )
@@ -137,7 +140,7 @@ async fn main {
   } catch {
     error => {
       eprintln("openspec: \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }
@@ -163,9 +166,7 @@ async test "setup isolates its configuration and removes it after the run" {
   let mut seen : String? = None
   setup_with(async fn(home, environment) {
     seen = Some(home)
-    let preferences = @json.parse(
-      @fs.read_file("\{home}/openspec/config.json").text(),
-    )
+    let preferences = @json.parse(@fs.read_text("\{home}/openspec/config.json"))
     assert_eq(environment.get("XDG_CONFIG_HOME"), Some(home))
     assert_eq(environment.get("OPENSPEC_TELEMETRY"), Some("0"))
     assert_eq(preferences, setup_preferences())

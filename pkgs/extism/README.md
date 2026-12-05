@@ -19,7 +19,7 @@ MoonBit 0.10.18 and older are no longer supported: the source uses the `#derive(
 
 ## Third-party code
 
-`moonrockz/extism/engine` builds the WebAssembly Micro Runtime (WAMR) `WAMR-2.4.5` from its C source,
+`moonrockz/extism/engine` builds the WebAssembly Micro Runtime (WAMR) `WAMR-2.4.6` from its C source,
 vendored in `engine/wamr/core/` with its license in `engine/wamr/LICENSE` (Apache-2.0 WITH LLVM-exception) and
 WAMR's attributions in `engine/wamr/ATTRIBUTIONS.md`. Copyright: the WAMR contributors (Intel Corporation and
 others). The SIMD instructions of the engine use the SIMDe `v0.8.2` headers in `engine/wamr/simde/`, with their

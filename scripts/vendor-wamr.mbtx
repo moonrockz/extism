@@ -1,12 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/crypto",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -31,10 +29,10 @@ import {
 /// missing or not listed. It exits with 0 on success, 1 on a failure and 2 on a usage error.
 
 ///|
-let wamr_tag : String = "WAMR-2.4.5"
+let wamr_tag : String = "WAMR-2.4.6"
 
 ///|
-let wamr_commit : String = "25bd7eb63e828e4bd242cc9b38d260b4b31c6605"
+let wamr_commit : String = "0fa421193212b3fb45c7f59ec53662cc2851fcc7"
 
 ///|
 let simde_tag : String = "v0.8.2"
@@ -312,7 +310,7 @@ let patches : Array[Patch] = [
     "(MSVC), does not meter instructions; the patch runs CHECK_INSTRUCTION_LIMIT for each " +
     "instruction, as the computed-goto dispatch does. Upstream fixed it after WAMR-2.4.5 in commit " +
     "ea5dd88e9ca40a44b6a5d9ffeb87a20833b13b8a (pull request #5141, issue #5140); remove this patch " +
-    "at the next WAMR upgrade.",
+    "once a WAMR release includes that fix.",
     hunks: [
       (
         "    while (frame_ip < frame_ip_end) {\n        opcode = *frame_ip++;\n",
@@ -325,7 +323,7 @@ let patches : Array[Patch] = [
     reason: "The SIMD code of the fast interpreter converts a V128 to a SIMDe value with a GNU " +
     "statement expression, which MSVC does not compile; the patch uses a static inline function. " +
     "Upstream WAMR builds SIMDe on no Windows platform (build-scripts/runtime_lib.cmake), at " +
-    "WAMR-2.4.5 and at main f8ed1f442969c806ced7b127d4e4d397bf051737 (2026-10-28) alike.",
+    "WAMR-2.4.6 and at main f8ed1f442969c806ced7b127d4e4d397bf051737 (2026-10-28) alike.",
     hunks: [
       (
         "\ntypedef int32 CellType_I32;\n", "\n#if WASM_ENABLE_SIMDE != 0\n/* moonrockz/extism: a function instead of a GNU statement expression, for MSVC (UPSTREAM.md). */\nstatic inline simde_v128_t\nextism_simd_v128_to_simde_v128(V128 s_v)\n{\n    simde_v128_t se_v;\n    bh_assert(sizeof(V128) == sizeof(simde_v128_t));\n    bh_memcpy_s(&se_v, sizeof(simde_v128_t), &s_v, sizeof(V128));\n    return se_v;\n}\n#endif\n\ntypedef int32 CellType_I32;\n",
@@ -344,7 +342,7 @@ let patches : Array[Patch] = [
     "11356 ms on Windows and 196 ms on macOS. The patch gives MSVC the 32-bit atomics with the " +
     "Interlocked intrinsics, so that the flags need no lock, as with GCC and Clang. A plain load is " +
     "sequentially consistent on x64, where the stores and read-modify-writes are locked " +
-    "instructions. Upstream has no MSVC atomics at WAMR-2.4.5 and at main " +
+    "instructions. Upstream has no MSVC atomics at WAMR-2.4.6 and at main " +
     "f8ed1f442969c806ced7b127d4e4d397bf051737 (2026-10-28) alike.",
     hunks: [
       (
@@ -398,7 +396,7 @@ let patches : Array[Patch] = [
     "not read it. The engine builds the fast interpreter only (extism_config.h), and the vendored " +
     "source has no wasm_interp_classic.c, so the patch changes only wasm_interp_fast.c; an upstream " +
     "change also needs the same local in wasm_interp_classic.c. Upstream has no 64-bit counter at " +
-    "WAMR-2.4.5 and at main ffc22889948b1f063d7258d34d4e636ee0914925 (2026-11-06) alike; pull request " +
+    "WAMR-2.4.6 and at main ffc22889948b1f063d7258d34d4e636ee0914925 (2026-11-06) alike; pull request " +
     "#4902 (resume after the limit) is open and not merged.",
     hunks: [
       (
@@ -791,14 +789,14 @@ async fn all_files(root : String, dir : String) -> Array[String] {
 ///|
 /// Compares each vendored file with its SHA-256 in UPSTREAM.md.
 async fn check() -> Unit {
-  let rows = rows_of(@fs.read_file("\{destination}/UPSTREAM.md").text())
+  let rows = rows_of(@fs.read_text("\{destination}/UPSTREAM.md"))
   guard !rows.is_empty() else {
     raise VendorError("UPSTREAM.md has no file table")
   }
   let files : Map[String, String] = Map([])
   for path in all_files(destination, "") {
     guard !own_files.contains(path) else { continue }
-    files[path] = digest(@fs.read_file("\{destination}/\{path}").binary())
+    files[path] = digest(@fs.read_binary("\{destination}/\{path}"))
   }
   let found = differences(rows, files)
   guard found.is_empty() else {
@@ -816,11 +814,15 @@ async fn check() -> Unit {
 
 ///|
 async fn head_of(checkout : String) -> String {
-  let (code, head, _) = @process.collect_output("git", [
-    "-C", checkout, "rev-parse", "HEAD",
-  ])
+  let child = @process.run(
+    "git",
+    ["-C", checkout, "rev-parse", "HEAD"],
+    stdout=Collect,
+    stderr=Discard,
+  )
+  let code = child.exit_code
   if code == 0 {
-    head.text().trim().to_owned()
+    child.stdout_text().trim().to_owned()
   } else {
     ""
   }
@@ -836,7 +838,7 @@ async fn simde_headers(simde : String) -> Array[String] {
   while next < files.length() {
     let file = files[next]
     next += 1
-    for line in @fs.read_file("\{simde}/\{file}").text().split("\n") {
+    for line in @fs.read_text("\{simde}/\{file}").split("\n") {
       guard included_name(line.to_owned()) is Some(name) else { continue }
       let beside = normalize(directory(file) + "/" + name)
       if !known.contains(beside) &&
@@ -878,7 +880,7 @@ async fn vendor(checkout : String, simde_checkout : String) -> Unit {
   while next < files.length() {
     let file = files[next]
     next += 1
-    for line in @fs.read_file("\{core}/\{file}").text().split("\n") {
+    for line in @fs.read_text("\{core}/\{file}").split("\n") {
       guard included_name(line.to_owned()) is Some(name) &&
         name.has_suffix(".h") else {
         continue
@@ -896,7 +898,7 @@ async fn vendor(checkout : String, simde_checkout : String) -> Unit {
   let exists = (path : String) => known.contains(path)
   for dir in ["core", "simde", "unit"] {
     if @fs.exists("\{destination}/\{dir}") {
-      @fs.rmdir("\{destination}/\{dir}", recursive=true)
+      @fs.remove("\{destination}/\{dir}", recursive=true)
     }
   }
   let rows : Array[Row] = []
@@ -904,24 +906,24 @@ async fn vendor(checkout : String, simde_checkout : String) -> Unit {
   let put = async fn(path : String, upstream : Bytes?, bytes : Bytes) {
     let out = "\{destination}/\{path}"
     make_dirs(directory(out))
-    @fs.write_file(out, bytes)
+    @fs.write_binary(out, bytes)
     rows.push({ path, upstream: upstream.map(digest), vendored: digest(bytes), })
   }
   for file in files {
-    let data = @fs.read_file("\{core}/\{file}")
-    let text = patch(file, rewrite(file, data.text(), exists))
-    put("core/\{file}", Some(data.binary()), @utf8.encode(text))
+    let data = @fs.read_binary("\{core}/\{file}")
+    let text = patch(file, rewrite(file, @utf8.decode(data), exists))
+    put("core/\{file}", Some(data), @utf8.encode(text))
   }
   for name in ["LICENSE", "ATTRIBUTIONS.md"] {
-    let bytes = @fs.read_file("\{checkout}/\{name}").binary()
+    let bytes = @fs.read_binary("\{checkout}/\{name}")
     put(name, Some(bytes), bytes)
   }
   let simde = "\{simde_checkout}/simde"
   for header in simde_headers(simde) {
-    let bytes = @fs.read_file("\{simde}/\{header}").binary()
+    let bytes = @fs.read_binary("\{simde}/\{header}")
     put("simde/\{header}", Some(bytes), bytes)
   }
-  let license = @fs.read_file("\{simde_checkout}/COPYING").binary()
+  let license = @fs.read_binary("\{simde_checkout}/COPYING")
   put("simde/COPYING", Some(license), license)
   let stubs = []
   for entry in sources {
@@ -934,7 +936,7 @@ async fn vendor(checkout : String, simde_checkout : String) -> Unit {
     stubs.push("wamr/unit/\{name}")
   }
   rows.sort_by_key(row => row.path)
-  @fs.write_file(
+  @fs.write_text(
     "\{destination}/UPSTREAM.md",
     (
       $|# Vendored WAMR and SIMDe
@@ -980,18 +982,18 @@ async fn main {
       eprintln(
         "Usage: vendor-wamr.mbtx <wamr-checkout> <simde-checkout> | vendor-wamr.mbtx check",
       )
-      @sys.exit(2)
+      @env.exit(2)
       return
     }
   }
   run() catch {
     VendorError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

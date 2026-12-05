@@ -1,12 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x@0.5.6/crypto",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -191,7 +189,7 @@ fn approved_digest(text : String) -> ArchiveDigest raise {
 ///|
 fn fail_with(message : String) -> Unit {
   eprintln("❌ \{message}")
-  @sys.exit(1)
+  @env.exit(1)
 }
 
 ///|
@@ -201,21 +199,31 @@ async fn collect(
   cwd? : StringView,
   extra_env~ : Map[String, String] = {},
 ) -> String {
-  let (code, out, err) = @process.collect_output(cmd, args, cwd?, extra_env~) catch {
+  let child = @process.run(
+    cmd,
+    args,
+    cwd?,
+    extra_env~,
+    stdout=Collect,
+    stderr=Collect,
+  ) catch {
     error => {
       fail_with("cannot start \{cmd}: \{error}")
       return ""
     }
   }
+  let code = child.exit_code
   if code != 0 {
-    fail_with("\{cmd} \{args.join(" ")} failed\n\{out.text()}\{err.text()}")
+    fail_with(
+      "\{cmd} \{args.join(" ")} failed\n\{child.stdout_text()}\{child.stderr_text()}",
+    )
   }
-  out.text()
+  child.stdout_text()
 }
 
 ///|
 async fn read_version() -> ReleaseVersion {
-  let text = module_version(@fs.read_file("moon.mod").text()).unwrap_or("")
+  let text = module_version(@fs.read_text("moon.mod")).unwrap_or("")
   ReleaseVersion::parse(text) catch {
     InvalidInput(input~, rule~) => {
       fail_with(
@@ -241,20 +249,19 @@ async fn package_archive(version : ReleaseVersion) -> Unit {
   let problems = archive_audit(names)
   for file in ["moon.mod", "LICENSE"] {
     let packed = collect("unzip", ["-p", archive, file])
-    let source = @fs.read_file("\{module_folder}/\{file}").text()
+    let source = @fs.read_text("\{module_folder}/\{file}")
     if packed != source {
       problems.push("the archive \{file} differs from \{module_folder}/\{file}")
     }
   }
-  if @fs.read_file("\{module_folder}/LICENSE").text() !=
-    @fs.read_file("LICENSE").text() {
+  if @fs.read_text("\{module_folder}/LICENSE") != @fs.read_text("LICENSE") {
     problems.push("\{module_folder}/LICENSE differs from LICENSE")
   }
   if !problems.is_empty() {
     fail_with("\{archive}: \{problems.join("; ")}")
   }
-  let digest = ArchiveDigest::of_archive(@fs.read_file(archive).binary())
-  @fs.write_file(checksum_file, checksums_json(digest))
+  let digest = ArchiveDigest::of_archive(@fs.read_binary(archive))
+  @fs.write_text(checksum_file, checksums_json(digest))
   println(
     "Approved archive \{module_name}@\{version.text}: \{names.length()} entries, SHA-256 \{digest.hex}",
   )
@@ -262,14 +269,14 @@ async fn package_archive(version : ReleaseVersion) -> Unit {
 
 ///|
 async fn verify_published(version : ReleaseVersion) -> Unit {
-  let approved = approved_digest(@fs.read_file(checksum_file).text()) catch {
+  let approved = approved_digest(@fs.read_text(checksum_file)) catch {
     error => {
       fail_with("\{checksum_file}: \{error}")
       panic()
     }
   }
   let dir = @fs.tmpdir(prefix="extism-published")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   // An isolated moon home has no core library, so moon finds it through the pinned toolchain.
   let toolchain = match @env.get_env_var("MOON_TOOLCHAIN_ROOT") {
     Some(root) => root
@@ -279,7 +286,7 @@ async fn verify_published(version : ReleaseVersion) -> Unit {
   let consumer = "\{dir}/consumer"
   @fs.mkdir(home, recursive=true)
   @fs.mkdir(consumer, recursive=true)
-  @fs.write_file(
+  @fs.write_text(
     "\{consumer}/moon.mod",
     "name = \"published-consumer\"\nprivate = true\nversion = \"0.0.1\"\n",
   )
@@ -298,7 +305,7 @@ async fn verify_published(version : ReleaseVersion) -> Unit {
   )
   |> ignore
   let cached = "\{home}/registry/cache/\{module_name}/\{version.text}.zip"
-  let digest = ArchiveDigest::of_archive(@fs.read_file(cached).binary())
+  let digest = ArchiveDigest::of_archive(@fs.read_binary(cached))
   if digest != approved {
     fail_with(
       "public archive mismatch for \{module_name}@\{version.text}: expected \{approved.hex}, got \{digest.hex}",
@@ -316,7 +323,7 @@ async fn main {
     ["--published"] => verify_published(read_version())
     _ => {
       eprintln("Usage: package.mbtx [--published]")
-      @sys.exit(2)
+      @env.exit(2)
     }
   }
 }

@@ -45,8 +45,8 @@ uses the `WebAssembly` API of Node.js or of the browser.
 
 ## Development setup
 
-The tools are pinned in `.config/mise/config.toml`: MoonBit, Zig, Node.js, OpenSpec, yamllint,
-actionlint and lefthook.
+The workspace uses MoonBit 1.0.0-rc1, Zig 0.17.1 and Node.js 26 LTS.
+`.config/mise/config.toml` pins these and the lint, hook and OpenSpec tools.
 
 ```shell
 mise trust

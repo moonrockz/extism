@@ -1,12 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -81,10 +79,10 @@ async fn run_one(
         "-i",
         index.to_string(),
       ],
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
+      stdout=Stdout,
+      stderr=Stderr,
       cancel_handler=@process.hard_cancel(),
-    )
+    ).exit_code
   })
   match code {
     None =>
@@ -110,25 +108,25 @@ async fn main {
   }
   guard target != "" && seconds > 0 else {
     eprintln("Usage: test-engine.mbtx [<target> [<seconds>]]")
-    @sys.exit(2)
+    @env.exit(2)
     return
   }
   try {
     // Build the tests first, outside the time limit of each test.
     let built = @process.run(
-      "moon",
-      [
-        "test", "--target", target, "-p", "moonrockz/extism/engine", "--build-only",
-      ],
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
+        "moon",
+        [
+          "test", "--target", target, "-p", "moonrockz/extism/engine", "--build-only",
+        ],
+        stdout=Stdout,
+        stderr=Stderr,
+      ).exit_code
     guard built == 0 else {
       raise EngineTestError("the engine tests do not build on \{target}")
     }
     let mut count = 0
     for file in test_files(target) {
-      let names = test_names(@fs.read_file("\{engine_dir}/\{file}").text())
+      let names = test_names(@fs.read_text("\{engine_dir}/\{file}"))
       for index, name in names {
         run_one(target, file, index, name, seconds)
         count += 1
@@ -138,11 +136,11 @@ async fn main {
   } catch {
     EngineTestError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

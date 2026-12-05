@@ -205,7 +205,7 @@ async fn compile_request(fixture : String) -> Bytes {
       "uri": "file:///fixture/\{path}",
       "languageId": "python",
       "version": 1,
-      "text": @fs.read_file("\{fixture}/\{path}").text(),
+      "text": @fs.read_text("\{fixture}/\{path}"),
     }
   }
   request(2, "morphir.frontend.compile", {
@@ -277,7 +277,7 @@ fn elapsed(start : UInt64) -> Double {
 ///|
 async fn qualify(options : Options) -> Json {
   let engine = @engine.Engine::default()
-  let bytes = @fs.read_file(options.plugin).binary()
+  let bytes = @fs.read_binary(options.plugin)
   let compile = compile_request(options.fixture)
   let budget = @engine.Budget::parse(options.budget)
   let started = @env.now()
@@ -336,7 +336,7 @@ async fn main {
   let options = Options::parse(@env.args()[1:]) catch {
     UsageError(message) => {
       eprintln("qualify: \{message}")
-      @sys.exit(2)
+      @env.exit(2)
       return
     }
   }
@@ -377,6 +377,6 @@ async fn main {
     println(report.stringify(indent=2))
   }
   if !(report is { "state": "succeeded", .. }) {
-    @sys.exit(1)
+    @env.exit(1)
   }
 }

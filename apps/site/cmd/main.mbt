@@ -10,7 +10,7 @@ async fn main {
   let invocation = Invocation::parse(@env.args()[1:]) catch {
     error => {
       eprintln("site: \{error}\n\{usage}")
-      @sys.exit(2)
+      @env.exit(2)
       return
     }
   }
@@ -28,7 +28,7 @@ async fn main {
   if invocation.json {
     println(report.to_json().stringify())
   }
-  @sys.exit(report.exit_code())
+  @env.exit(report.exit_code())
 }
 
 ///|

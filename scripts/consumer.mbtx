@@ -1,11 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -63,31 +61,34 @@ suberror ConsumerError {
 ///|
 async fn check(root : String, target : String) -> Unit {
   let dir = @fs.tmpdir(prefix="extism-consumer")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   @fs.mkdir("\{dir}/consumer")
   @fs.mkdir("\{dir}/consumer/main")
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/moon.work",
     "members = [\n  \"./consumer\",\n  \"\{root}/pkgs/extism\",\n]\n",
   )
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/consumer/moon.mod",
     "name = \"consumer/app\"\n\nversion = \"0.1.0\"\n\nimport {\n  \"moonrockz/extism@0.1.0\",\n}\n",
   )
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/consumer/main/moon.pkg",
-    "import {\n  \"moonrockz/extism/engine\",\n  \"moonrockz/extism/kernel\",\n}\n\npkgtype(kind: \"executable\")\n",
+    "import {\n  \"moonrockz/extism/engine\",\n  \"moonrockz/extism/kernel\",\n}\n\nsupported_targets = \"+native+js\"\n\npkgtype(kind: \"executable\")\n",
   )
-  @fs.write_file("\{dir}/consumer/main/main.mbt", program)
-  let (code, out, err) = @process.collect_output(
+  @fs.write_text("\{dir}/consumer/main/main.mbt", program)
+  let child = @process.run(
     "moon",
     ["run", "--target", target, "--release", "consumer/main"],
     cwd=dir,
+    stdout=Collect,
+    stderr=Collect,
   )
-  @stdio.stderr.write(err.text())
-  guard code == 0 && out.text().contains("consumer ok") else {
+  let code = child.exit_code
+  @stdio.stderr.write(child.stderr_binary())
+  guard code == 0 && child.stdout_text().contains("consumer ok") else {
     raise ConsumerError(
-      "the consumer did not build and run on \{target}: \{out.text()}",
+      "the consumer did not build and run on \{target}: \{child.stdout_text()}",
     )
   }
   println("✅ A fresh consumer builds and runs on \{target}")
@@ -96,7 +97,7 @@ async fn check(root : String, target : String) -> Unit {
 ///|
 async fn main {
   let args = @env.args()[1:]
-  let targets = if args.is_empty() { all_targets } else { args.to_array() }
+  let targets = if args.is_empty() { all_targets } else { args.to_owned() }
   try {
     // A moon.work string takes forward slashes on every platform.
     let root = @fs.realpath(".").replace_all(old="\\", new="/")
@@ -106,11 +107,11 @@ async fn main {
   } catch {
     ConsumerError(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("❌ \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

@@ -1,11 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -32,20 +30,24 @@ suberror ToolchainError {
 
 ///|
 async fn Toolchain::resolve() -> Toolchain {
-  let (code, out, err) = @process.collect_output("mise", [
-    "where", "http:moonbit",
-  ]) catch {
+  let child = @process.run(
+    "mise",
+    ["where", "http:moonbit"],
+    stdout=Collect,
+    stderr=Collect,
+  ) catch {
     _ =>
       raise ResolutionFailed(
         "mise is not on PATH or cannot be started; install mise and run mise install (see README.md Development setup).",
       )
   }
+  let code = child.exit_code
   guard code == 0 else {
     raise ResolutionFailed(
-      "Cannot resolve the pinned MoonBit toolchain: \{err.text()}",
+      "Cannot resolve the pinned MoonBit toolchain: \{child.stderr_text()}",
     )
   }
-  Toolchain::from_root(out.text().trim().to_owned())
+  Toolchain::from_root(child.stdout_text().trim().to_owned())
 }
 
 ///|
@@ -87,21 +89,21 @@ async fn main {
   try {
     let toolchain = Toolchain::resolve()
     let code = @process.run(
-      toolchain.moonx(),
-      @env.args()[1:].to_owned(),
-      extra_env=toolchain.environment(),
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
-    @sys.exit(if code >= 0 { code } else { 128 - code })
+        toolchain.moonx(),
+        @env.args()[1:].to_owned(),
+        extra_env=toolchain.environment(),
+        stdout=Stdout,
+        stderr=Stderr,
+      ).exit_code
+    @env.exit(if code >= 0 { code } else { 128 - code })
   } catch {
     ResolutionFailed(message) => {
       eprintln(message)
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("Cannot run the pinned MoonBit task: \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }
@@ -111,13 +113,13 @@ async test "nested MoonBit commands ignore an earlier PATH toolchain" {
   let toolchain = Toolchain::resolve()
   let launcher = @fs.realpath("toolchain.mbtx")
   let dir = @fs.tmpdir(prefix="extism-toolchain")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   let shadow = "\{dir}/shadow"
   @fs.mkdir(shadow)
   let suffix = if toolchain.platform == Windows { ".exe" } else { "" }
   for name in ["moon", "moonc", "moonx"] {
     // Unix shadows report PATH leaks; Windows rejects the invalid .exe fixture.
-    @fs.write_file(
+    @fs.write_text(
       "\{shadow}/\{name}\{suffix}",
       if toolchain.platform == Windows {
         "wrong toolchain"
@@ -131,64 +133,73 @@ async test "nested MoonBit commands ignore an earlier PATH toolchain" {
   let source =
     #|----
     #|import {
-    #|  "moonbitlang/async@0.22.7",
-    #|  "moonbitlang/async@0.22.7/process",
+    #|  "moonbitlang/core/async/process",
     #|  "moonbitlang/core/env",
-    #|  "moonbitlang/x@0.5.6/sys",
     #|}
     #|----
     #|async fn main {
     #|  for (command, args) in [("moon", ["version", "--all"]), ("moonc", ["-v"]), ("moonx", ["--version"])] {
     #|    // CreateProcessW searches moonrun's own directory before PATH on Windows.
     #|    // Use cmd for this fixture so both controls exercise the child's PATH.
-    #|    let (code, out, err) = if @env.get_env_var("OS") == Some("Windows_NT") {
-    #|      @process.collect_output("cmd.exe", ["/d", "/c", command] + args)
+    #|    let child = if @env.get_env_var("OS") == Some("Windows_NT") {
+    #|      @process.run("cmd.exe", ["/d", "/c", command] + args, stdout=Collect, stderr=Collect)
     #|    } else {
-    #|      @process.collect_output(command, args)
+    #|      @process.run(command, args, stdout=Collect, stderr=Collect)
     #|    }
-    #|    assert_eq(code, 0, msg=out.text() + err.text())
-    #|    println(out.text())
+    #|    assert_eq(child.exit_code, 0, msg=child.stdout_text() + child.stderr_text())
+    #|    println(child.stdout_text())
     #|  }
-    #|  if @env.get_env_var("MOON_TOOLCHAIN_ROOT") != Some(@env.args()[1]) { @sys.exit(42) }
+    #|  if @env.get_env_var("MOON_TOOLCHAIN_ROOT") != Some(@env.args()[1]) { @env.exit(42) }
     #|}
-  @fs.write_file(probe, source)
+  @fs.write_text(probe, source)
   let env = toolchain.environment()
   env["PATH"] = shadow +
     (if toolchain.platform == Windows { ";" } else { ":" }) +
     @env.get_env_var("PATH").unwrap_or("")
   // Prove the shadow commands fail before testing the repaired child environment.
-  let (unfixed, out, err) = @process.collect_output(
+  let child = @process.run(
     toolchain.moonx(),
     [probe, toolchain.root],
     extra_env=env,
+    stdout=Collect,
+    stderr=Collect,
   )
+  let unfixed = child.exit_code
   assert_true(unfixed != 0)
   if toolchain.platform == Unix {
-    assert_true((out.text() + err.text()).contains("SHADOW-TOOLCHAIN"))
+    assert_true(
+      (child.stdout_text() + child.stderr_text()).contains("SHADOW-TOOLCHAIN"),
+    )
   }
-  let (code, out, err) = @process.collect_output(
+  let child = @process.run(
     toolchain.moonx(),
     [launcher, probe, toolchain.root],
     extra_env=env,
+    stdout=Collect,
+    stderr=Collect,
   )
-  assert_eq(code, 0, msg=out.text() + err.text())
+  let code = child.exit_code
+  assert_eq(code, 0, msg=child.stdout_text() + child.stderr_text())
   let home = @env.get_env_var("HOME").unwrap_or_else(() => {
     @env.get_env_var("USERPROFILE").unwrap()
   })
-  let version_paths = out
-    .text()
+  let version_paths = child
+    .stdout_text()
     .replace_all(old="\\", new="/")
     .replace_all(old="~/", new=home.replace_all(old="\\", new="/") + "/")
   assert_true(
     version_paths.contains(toolchain.bin().replace_all(old="\\", new="/")),
-    msg=out.text(),
+    msg=child.stdout_text(),
   )
   // Child failures must keep their exit status through the launcher.
-  let (code, _, _) = @process.collect_output(
+  let child = @process.run(
     toolchain.moonx(),
     [launcher, probe, "wrong root"],
     extra_env=env,
+    stdout=Discard,
+    stderr=Discard,
   )
+  let code = child.exit_code
   assert_eq(code, 42)
 }
 
@@ -210,7 +221,7 @@ fn unwrapped_tasks(config : String) -> Array[String] {
 
 ///|
 async test "every MoonBit mise task uses the toolchain wrapper" {
-  let config = @fs.read_file("../.config/mise/config.toml").text()
+  let config = @fs.read_text("../.config/mise/config.toml")
   assert_eq(unwrapped_tasks(config), [])
   assert_eq(unwrapped_tasks("run = \"moonx scripts/bypass.mbtx\""), [
     "run = \"moonx scripts/bypass.mbtx\"",
@@ -221,23 +232,32 @@ async test "every MoonBit mise task uses the toolchain wrapper" {
 async test "missing mise reports the setup step on stderr" {
   let toolchain = Toolchain::resolve()
   let dir = @fs.tmpdir(prefix="extism-no-mise")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   let environment = toolchain.environment()
   environment["PATH"] = dir
-  let (code, _, err) = @process.collect_output(
+  let child = @process.run(
     toolchain.moonx(),
     [@fs.realpath("toolchain.mbtx")],
     extra_env=environment,
+    stdout=Discard,
+    stderr=Collect,
   )
+  let code = child.exit_code
   assert_eq(code, 1)
-  assert_true(err.text().contains("mise is not on PATH"), msg=err.text())
-  assert_true(err.text().contains("mise install"), msg=err.text())
+  assert_true(
+    child.stderr_text().contains("mise is not on PATH"),
+    msg=child.stderr_text(),
+  )
+  assert_true(
+    child.stderr_text().contains("mise install"),
+    msg=child.stderr_text(),
+  )
 }
 
 ///|
 async test "an incomplete pinned toolchain names moonx and the completion command" {
   let dir = @fs.tmpdir(prefix="extism-incomplete-pin")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   let message = try {
     ignore(Toolchain::from_root(dir))
     fail("An incomplete installation must fail")
@@ -260,41 +280,56 @@ async test "mise failure and an incomplete root reach stderr" {
   // incomplete-root and poisoned-PATH tests without a Unix shell.
   guard toolchain.platform == Unix else { return }
   let dir = @fs.tmpdir(prefix="extism-fake-mise")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   let environment = toolchain.environment()
   environment["PATH"] = dir
   let launcher = @fs.realpath("toolchain.mbtx")
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/mise",
     "#!/bin/sh\necho 'mise ERROR not installed' >&2\nexit 1\n",
     permission=0o755,
   )
-  let (code, _, err) = @process.collect_output(
+  let child = @process.run(
     toolchain.moonx(),
     [launcher],
     extra_env=environment,
+    stdout=Discard,
+    stderr=Collect,
   )
+  let code = child.exit_code
   assert_eq(code, 1)
   assert_true(
-    err.text().contains("Cannot resolve the pinned MoonBit toolchain"),
-    msg=err.text(),
+    child.stderr_text().contains("Cannot resolve the pinned MoonBit toolchain"),
+    msg=child.stderr_text(),
   )
-  assert_true(err.text().contains("mise ERROR not installed"), msg=err.text())
+  assert_true(
+    child.stderr_text().contains("mise ERROR not installed"),
+    msg=child.stderr_text(),
+  )
   // Print the root through an environment value so paths with spaces or quotes stay literal.
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/mise",
     "#!/bin/sh\nprintf '%s\\n' \"$FIXTURE_ROOT\"\n",
     permission=0o755,
   )
   environment["FIXTURE_ROOT"] = dir
-  let (code, _, err) = @process.collect_output(
+  let child = @process.run(
     toolchain.moonx(),
     [launcher],
     extra_env=environment,
+    stdout=Discard,
+    stderr=Collect,
   )
+  let code = child.exit_code
   assert_eq(code, 1)
-  assert_true(err.text().contains("\{dir}/bin/moonx"), msg=err.text())
-  assert_true(err.text().contains("README.md"), msg=err.text())
+  assert_true(
+    child.stderr_text().contains("\{dir}/bin/moonx"),
+    msg=child.stderr_text(),
+  )
+  assert_true(
+    child.stderr_text().contains("README.md"),
+    msg=child.stderr_text(),
+  )
 }
 
 ///|
@@ -302,15 +337,15 @@ async test "a child interrupted by SIGINT exits 130" {
   let toolchain = Toolchain::resolve()
   guard toolchain.platform == Unix else { return }
   let dir = @fs.tmpdir(prefix="extism-interrupt")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   // The fixture moonx kills itself, so async observes a signal exit status.
   @fs.mkdir("\{dir}/bin")
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/bin/moonx",
     "#!/bin/sh\nkill -INT $$\n",
     permission=0o755,
   )
-  @fs.write_file(
+  @fs.write_text(
     "\{dir}/mise",
     "#!/bin/sh\nprintf '%s\\n' \"$FIXTURE_ROOT\"\n",
     permission=0o755,
@@ -318,10 +353,13 @@ async test "a child interrupted by SIGINT exits 130" {
   let environment = toolchain.environment()
   environment["PATH"] = dir
   environment["FIXTURE_ROOT"] = dir
-  let (code, _, err) = @process.collect_output(
+  let child = @process.run(
     toolchain.moonx(),
     [@fs.realpath("toolchain.mbtx")],
     extra_env=environment,
+    stdout=Discard,
+    stderr=Collect,
   )
-  assert_eq(code, 130, msg=err.text())
+  let code = child.exit_code
+  assert_eq(code, 130, msg=child.stderr_text())
 }

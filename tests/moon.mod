@@ -8,7 +8,7 @@ private = true
 version = "0.3.0"
 
 import {
-  "moonbitlang/x@0.5.6",
+  "moonbitlang/x@0.5.10",
   "moonrockz/extism@0.3.0",
 }
 

@@ -14,7 +14,8 @@ rules:
   design:
     - Label maintainer decisions Owner and author decisions Call.
   tasks:
-    - Group tasks into story-sized units. Each group names its beads issue ID once one exists.
+    - Group tasks into story-sized units. Each group names its beads issue ID
+      once one exists.
   proposal:
     - State what is out of scope.
 
@@ -24,9 +25,12 @@ operations:
       - >-
         Archiving moves the change one directory deeper, to
         openspec/changes/archive/<date>-<name>/. In its design.html, change each
-        "../../../docs/templates/assets/" prefix to "../../../../docs/templates/assets/"
-        so that the page still finds its styles and scripts.
+        "../../../docs/templates/assets/" prefix to
+        "../../../../docs/templates/assets/" so that the page still finds its
+        styles and scripts.
       - >-
-        Update the beads in the shared Morphir tracker: set the epic's spec id to the
-        archived path, close the epic when every group bead is closed, then run
-        `bd dolt push`.
+        Update the beads in the shared Morphir tracker: set the epic's spec id
+        to the archived path, close the epic when every group bead is closed,
+        then run `bd dolt push`.
+githubCopilot:
+  cloudAgent: false
