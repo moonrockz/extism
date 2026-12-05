@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/extism-tests/large_tls"
+
+// Values
+pub fn spin_module() -> Bytes
+
+pub fn touch(Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

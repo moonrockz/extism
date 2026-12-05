@@ -1,0 +1,12 @@
+// The deadline watchdog is a native thread, and the C stub is native code.
+supported_targets = "+native"
+
+import {
+  "moonrockz/extism/engine",
+  "moonbitlang/core/env",
+} for "test"
+
+options(
+  // A thread-local block of 512 KiB in the test program.
+  "native-stub": [ "large_tls.c" ],
+)

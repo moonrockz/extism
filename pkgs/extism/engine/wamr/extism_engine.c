@@ -612,8 +612,11 @@ static volatile int32_t running_watchdogs = 0;
 /* A delay between the end of the guest's call and the stop of the watchdog, for the race test only. */
 static int32_t stop_delay_us = 0;
 
-/* The stack of a watchdog thread: more than PTHREAD_STACK_MIN on every platform (128 KiB on aarch64
-   Linux), or WAMR does not start the thread. */
+/* The stack of a watchdog thread on Windows, where thread-local storage is not on the stack. A POSIX
+   watchdog thread has the default attributes instead: glibc counts the static thread-local storage of
+   the program against a stack size that the caller gives, so a fixed size fails in a program with a
+   large block of it (Zig's undefined behavior sanitizer runtime adds 256 KiB to a debug program), and
+   the C library sizes its default stack for that storage. */
 #define watchdog_stack (256 * 1024)
 
 #if defined(_WIN32)
@@ -764,7 +767,7 @@ watchdog_start(Watchdog *watchdog, int32_t deadline_ms, wasm_module_inst_t insta
     os_mutex_destroy(&watchdog->lock);
     return 0;
   }
-  if (os_thread_create(&watchdog->thread, watch, watchdog, watchdog_stack) != 0) {
+  if (pthread_create(&watchdog->thread, NULL, watch, watchdog) != 0) {
     os_cond_destroy(&watchdog->done);
     os_mutex_destroy(&watchdog->lock);
     return 0;
